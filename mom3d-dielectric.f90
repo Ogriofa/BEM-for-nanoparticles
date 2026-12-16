@@ -1,4 +1,5 @@
 program mom3d
+  use sfm_shape, only: sfm_grid_node_xyz
 
 !*****************************************************************************80
 !
@@ -44,9 +45,12 @@ program mom3d
   implicit none
 
   integer ( kind = 4 ), parameter :: element_order = 3
-  integer ( kind = 4 ), parameter :: nelemx = 24
+  integer ( kind = 4 ), parameter :: nelemx = 84   ! nanostar: 84 x 20 (about 7 min); gold-sphere check: 40 x 20
   integer ( kind = 4 ), parameter :: nelemy = 20
-  character ( len =4 ), parameter :: type_surf='esf'                ! type_surf='esf' for the sphere and type_surf='gri' for a plane grid
+  character ( len =4 ), parameter :: type_surf='sfm'   ! 'sfm' superformula particle, 'esf' sphere, 'gri' plate
+  real    ( kind = 8 ), parameter :: particle_size = 50.0d-9   ! tip radius (sfm) or sphere radius (esf), m
+  real    ( kind = 8 ), parameter :: lambda0 = 700.0d-9        ! free-space wavelength, m
+  complex ( kind = 8 ), parameter :: eps_r = (-16.8d0, 1.07d0)  ! relative permittivity of the particle (gold, 700 nm)                ! type_surf='esf' for the sphere and type_surf='gri' for a plane grid
   character (len = 4), parameter ::type_material='dec'              !type_material='pec' for perfect conductor and 'dec' for dielectric 
   logical, parameter :: header = .true.
   integer ( kind = 4 ) i,j,m,n,r, node, node_num 
@@ -89,9 +93,10 @@ program mom3d
 
 !***************************************************************************
 
-  real     ( kind = 8 )  f,epsilon_,epsilon_2,mu_,pi,theta,phi
-  real     ( kind = 8 )  c_,c_2,eta_,Emtheta,Emphi
-  real     ( kind = 8 )  omega,k,k2,Constant1,Factor,Constant3
+  real     ( kind = 8 )  f,epsilon_,mu_,pi,theta,phi
+  complex  ( kind = 8 )  epsilon_2,c_2,k2
+  real     ( kind = 8 )  c_,eta_,Emtheta,Emphi
+  real     ( kind = 8 )  omega,k,Constant1,Factor,Constant3
   complex  ( kind = 8 )  Constant4
   real     ( kind = 8 ), allocatable, dimension (:,:,:):: RHO_P, RHO_M
   complex  ( kind = 8 ), allocatable, dimension (:,:) :: Factord
@@ -109,7 +114,7 @@ program mom3d
   complex ( kind = 8 ) :: ScalarProduct,ScalarPlus,ScalarMinus
   complex ( kind = 8 ), allocatable,dimension(:)::  V,VH,Vd   
   real    ( kind = 8 ), allocatable, dimension (:,:) ::transpose_center,transp_row
-  real    ( kind = 8 ),dimension (1,3):: d,Pol,kv,kv2
+  real    ( kind = 8 ),dimension (1,3):: d,Pol,kv
   complex ( kind = 8 ), dimension(3,1):: EmPlus, EmMinus 
   complex ( kind = 8 ), dimension(3,1):: HPlus, HMinus
   real    ( kind = 8 ), dimension(3,1)::temp_RHO_Plus,temp_RHO_Minus
@@ -187,6 +192,8 @@ program mom3d
 
 
      call sphere_grid_t3_node_xyz ( nelemx, nelemy, p )
+     if (type_surf.eq.'sfm') call sfm_grid_node_xyz ( nelemx, nelemy, p )
+     p = p*particle_size
 
 
 !
@@ -377,9 +384,9 @@ enddo
 
 
 !EM parameters (f=3e8 means that f=300 MHz) 
-f           =7.16d7     ! ka ~ 1.5 for the unit sphere  
+f           =1.0d+00/sqrt(8.854d-12*1.2566370614d-6)/lambda0  
 epsilon_    =8.854d-12
-epsilon_2   =4.0d0*8.854d-12   ! relative permittivity 4
+epsilon_2   =eps_r*8.854d-12
 mu_         =1.2566370614d-6
 
 !Speed of light
@@ -465,7 +472,6 @@ Pol(1,:)=(/Emtheta*cos(theta)*cos(phi)-Emphi*sin(phi), Emtheta*cos(theta)*sin(ph
 k=omega/c_
 k2=omega/c_2
 kv=k*d
-kv2=k2*d
 
 allocate(transpose_center(TrianglesTotal,3))
 allocate(transp_row(1,3))
@@ -625,10 +631,9 @@ end do
 
 !end if
 
- call nearfield('nearfield_pec.dat',EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,TrianglePlus,TriangleMinus,&
-     & RHO__Plus,RHO__Minus,V,V,.false.,omega,k,epsilon_,mu_,1.05d+00,3.0d+00,N_pts)
  call nearfield('nearfield_dec.dat',EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,TrianglePlus,TriangleMinus,&
-     & RHO__Plus,RHO__Minus,Vd(1:EdgesTotal),Vd(EdgesTotal+1:2*EdgesTotal),.true.,omega,k,epsilon_,mu_,1.05d+00,3.0d+00,N_pts)
+     & RHO__Plus,RHO__Minus,Vd(1:EdgesTotal),Vd(EdgesTotal+1:2*EdgesTotal),.true.,omega,k,epsilon_,mu_,&
+     & 1.04d+00*particle_size,merge(1.6d+00,3.0d+00,type_surf.eq.'sfm')*particle_size,N_pts,type_surf.eq.'sfm')
 
  call farfield(fField,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,Center_,TrianglePlus,TriangleMinus,&
      & RHO_P,RHO_M,RHO__Plus,RHO__Minus,Vd,t,element_order,f,epsilon_,mu_,c_,omega,k,pi)    
@@ -1082,8 +1087,10 @@ end subroutine impmet
 !  E = -j omega mu Int(J G) + 1/(j omega eps) Int(div'J grad G) - Int(grad G x M)
 !Writes x, z, Re/Im of Ex, Ey, Ez to the file fname.
 subroutine nearfield(fname,EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,TrianglePlus,TriangleMinus,&
-     & RHO__Plus,RHO__Minus,Icoef,Mcoef,useM,omega,k,epsilon_,mu_,rmin,halfwidth,N_pts)
+     & RHO__Plus,RHO__Minus,Icoef,Mcoef,useM,omega,k,epsilon_,mu_,rmin,halfwidth,N_pts,useSFM)
+  use sfm_shape, only: sfm_R1
   implicit none
+  logical, intent(in) :: useSFM
   character(len=*), intent(in) :: fname
   integer ( kind = 4 ), intent(in) :: EdgesTotal,TrianglesTotal,N_pts
   integer ( kind = 4 ), intent(in) :: TrianglePlus(EdgesTotal),TriangleMinus(EdgesTotal)
@@ -1098,12 +1105,12 @@ subroutine nearfield(fname,EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,Tri
   integer ( kind = 4 ) :: i,j,n,q,s,tri
   pi=4.0d+00*atan(1.0d+00)
   open(31,file=fname,status='replace')
-  write(31,'(a)') '# x  z  Re(Ex) Im(Ex) Re(Ey) Im(Ey) Re(Ez) Im(Ez)   (scattered field; zeros inside r<rmin)'
+  write(31,'(a)') '# x  y  Re(Ex) Im(Ex) Re(Ey) Im(Ey) Re(Ez) Im(Ez)   (scattered field in the z=0 plane; zeros inside the particle)'
   do i=0,N_pts-1
      do j=0,N_pts-1
-        r=(/ -halfwidth+2.0d+00*halfwidth*i/(N_pts-1), 0.0d+00, -halfwidth+2.0d+00*halfwidth*j/(N_pts-1) /)
+        r=(/ -halfwidth+2.0d+00*halfwidth*i/(N_pts-1), -halfwidth+2.0d+00*halfwidth*j/(N_pts-1), 0.0d+00 /)
         E=(0.0d+00,0.0d+00)
-        if (sqrt(sum(r**2)) >= rmin) then
+        if (sqrt(sum(r**2)) >= rmin*outline(atan2(r(2),r(1)))) then
            do n=1,EdgesTotal
               eA=0; eF=0; eM=0
               do s=1,2
@@ -1131,10 +1138,16 @@ subroutine nearfield(fname,EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,Tri
               if (useM) E=E-Mcoef(n)*eM
            end do
         end if
-        write(31,'(8es16.7)') r(1),r(3),real(E(1)),aimag(E(1)),real(E(2)),aimag(E(2)),real(E(3)),aimag(E(3))
+        write(31,'(8es16.7)') r(1),r(2),real(E(1)),aimag(E(1)),real(E(2)),aimag(E(2)),real(E(3)),aimag(E(3))
      end do
   end do
   close(31)
+contains
+  function outline(t) result(o)
+    real(kind=8) :: t,o
+    o=1.0d+00
+    if (useSFM) o=sfm_R1(t)
+  end function outline
 end subroutine nearfield
 
 
