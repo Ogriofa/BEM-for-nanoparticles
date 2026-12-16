@@ -44,8 +44,8 @@ program mom3d
   implicit none
 
   integer ( kind = 4 ), parameter :: element_order = 3
-  integer ( kind = 4 ), parameter :: nelemx = 10
-  integer ( kind = 4 ), parameter :: nelemy = 10
+  integer ( kind = 4 ), parameter :: nelemx = 24
+  integer ( kind = 4 ), parameter :: nelemy = 20
   character ( len =4 ), parameter :: type_surf='esf'                ! type_surf='esf' for the sphere and type_surf='gri' for a plane grid
   character (len = 4), parameter ::type_material='dec'              !type_material='pec' for perfect conductor and 'dec' for dielectric 
   logical, parameter :: header = .true.
@@ -91,7 +91,8 @@ program mom3d
 
   real     ( kind = 8 )  f,epsilon_,epsilon_2,mu_,pi,theta,phi
   real     ( kind = 8 )  c_,c_2,eta_,Emtheta,Emphi
-  real     ( kind = 8 )  omega,k,k2,Constant1,Factor,Constant3,Constant4
+  real     ( kind = 8 )  omega,k,k2,Constant1,Factor,Constant3
+  complex  ( kind = 8 )  Constant4
   real     ( kind = 8 ), allocatable, dimension (:,:,:):: RHO_P, RHO_M
   complex  ( kind = 8 ), allocatable, dimension (:,:) :: Factord
   complex  ( kind = 8 )   Kc,Kc2,im1,Constant2 ,im2
@@ -108,7 +109,7 @@ program mom3d
   complex ( kind = 8 ) :: ScalarProduct,ScalarPlus,ScalarMinus
   complex ( kind = 8 ), allocatable,dimension(:)::  V,VH,Vd   
   real    ( kind = 8 ), allocatable, dimension (:,:) ::transpose_center,transp_row
-  integer ( kind = 4 ),dimension (1,3):: d,Pol,kv,kv2
+  real    ( kind = 8 ),dimension (1,3):: d,Pol,kv,kv2
   complex ( kind = 8 ), dimension(3,1):: EmPlus, EmMinus 
   complex ( kind = 8 ), dimension(3,1):: HPlus, HMinus
   real    ( kind = 8 ), dimension(3,1)::temp_RHO_Plus,temp_RHO_Minus
@@ -134,7 +135,7 @@ program mom3d
   real    ( kind = 8 ),dimension(7)::xi,gxi
   real    ( kind = 8 ),dimension(8)::yi,gyi
 !****************************************************************************
-  integer ( kind = 4 ),parameter :: N_pts = 20  
+  integer ( kind = 4 ),parameter :: N_pts = 121  
     
   complex ( kind = 8 ),allocatable, dimension(:,:,:):: nField 
   complex (kind = 8),dimension(3) :: fField
@@ -376,10 +377,10 @@ enddo
 
 
 !EM parameters (f=3e8 means that f=300 MHz) 
-f           =3e8  
-epsilon_    =8.854e-012
-epsilon_2   =0.5*8.854e-012
-mu_         =1.257e-006
+f           =7.16d7     ! ka ~ 1.5 for the unit sphere  
+epsilon_    =8.854d-12
+epsilon_2   =4.0d0*8.854d-12   ! relative permittivity 4
+mu_         =1.2566370614d-6
 
 !Speed of light
  c_=1/sqrt(epsilon_*mu_)
@@ -419,8 +420,8 @@ FactorFi_2(1,:)   =Factor*(EdgeLength(:))*Constant4
 Factord(1,:)      =Factor*(im2*EdgeLength(:))/(4.0d+00)*Constant3
 FactorA2(1,:)     =FactorA(1,:)*(epsilon_/mu_)
 FactorA2_2(1,:)   =FactorA(1,:)*(epsilon_2/mu_)
-FactorFi2(1,:)    =FactorFi(1,:)*(mu_/epsilon_)
-FactorFi2_2(1,:)  =FactorFi_2(1,:)*(mu_/epsilon_2)
+FactorFi2(1,:)    =FactorFi(1,:)*(epsilon_/mu_)
+FactorFi2_2(1,:)  =FactorFi_2(1,:)*(epsilon_2/mu_)
 
 allocate(RHO_P(3,9,EdgesTotal))
 allocate(RHO_M(3,9,EdgesTotal))
@@ -455,7 +456,7 @@ theta = pi   !theta_incident
 phi = pi     !phi_incident
 Emtheta = 1.0d+00
 Emphi = 0.0d+00
-d(1,:)=(/sin(theta)*cos(phi), sin(theta)*sin(phi), cos(phi)/)     
+d(1,:)=(/sin(theta)*cos(phi), sin(theta)*sin(phi), cos(theta)/)     
 Pol(1,:)=(/Emtheta*cos(theta)*cos(phi)-Emphi*sin(phi), Emtheta*cos(theta)*sin(phi)+Emphi*cos(phi),&
 & -1.0d+00*Emtheta*sin(theta)/)      
 
@@ -504,14 +505,14 @@ do m=1,EdgesTotal
    ScalarProduct=sum(kv*transp_row)
    EmPlus =transpose(Pol)*exp(-im1*ScalarProduct)
    HPlus(1,1) = (kv(1,2)*EmPlus(3,1)-kv(1,3)*EmPlus(2,1))
-   HPlus(2,1) = (kv(1,1)*EmPlus(3,1)-kv(1,3)*EmPlus(1,1))   
+   HPlus(2,1) = (kv(1,3)*EmPlus(1,1)-kv(1,1)*EmPlus(3,1))   
    HPlus(3,1) = (kv(1,1)*EmPlus(2,1)-kv(1,2)*EmPlus(1,1))      
    transp_row(1,:)=transpose_center(TriangleMinus(m),:) 
    ScalarProduct=sum(kv*transp_row)
 
    EmMinus=transpose(Pol)*exp(-im1*ScalarProduct)
    HMinus(1,1) = (kv(1,2)*EmMinus(3,1)-kv(1,3)*EmMinus(2,1))
-   HMinus(2,1) = (kv(1,1)*EmMinus(3,1)-kv(1,3)*EmMinus(1,1))   
+   HMinus(2,1) = (kv(1,3)*EmMinus(1,1)-kv(1,1)*EmMinus(3,1))   
    HMinus(3,1) = (kv(1,1)*EmMinus(2,1)-kv(1,2)*EmMinus(1,1))
 
    temp_RHO_Plus(:,1)=RHO_Plus(:,m)
@@ -524,7 +525,7 @@ do m=1,EdgesTotal
 end do
 end if
 
-   VH=VH*(1.0d+00/(k*mu_))
+   VH=VH*(1.0d+00/(omega*mu_))   ! H = (k_vec x E)/(omega mu)
 
  !combined E-field and H-field vector for 'dec' case
 
@@ -624,10 +625,10 @@ end do
 
 !end if
 
- allocate(nField(3,1,N_pts**2))
-
- call nearfield( nField,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,Center_,TrianglePlus,TriangleMinus,&
-     & RHO_P,RHO_M,RHO__Plus,RHO__Minus,Vd,t,element_order,f,epsilon_,mu_,c_,omega,k,pi,N_pts)
+ call nearfield('nearfield_pec.dat',EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,TrianglePlus,TriangleMinus,&
+     & RHO__Plus,RHO__Minus,V,V,.false.,omega,k,epsilon_,mu_,1.05d+00,3.0d+00,N_pts)
+ call nearfield('nearfield_dec.dat',EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,TrianglePlus,TriangleMinus,&
+     & RHO__Plus,RHO__Minus,Vd(1:EdgesTotal),Vd(EdgesTotal+1:2*EdgesTotal),.true.,omega,k,epsilon_,mu_,1.05d+00,3.0d+00,N_pts)
 
  call farfield(fField,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,Center_,TrianglePlus,TriangleMinus,&
      & RHO_P,RHO_M,RHO__Plus,RHO__Minus,Vd,t,element_order,f,epsilon_,mu_,c_,omega,k,pi)    
@@ -781,7 +782,6 @@ deallocate(RHO_P)
 deallocate(RHO_M)
 deallocate(Matimp)
 deallocate(dMatimp)
-deallocate(nField)    
 
 end program mom3d
 !*************************************************************************************************************************************************************************************************
@@ -862,7 +862,10 @@ subroutine impmet( Matimp,dMatimp,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,K
   complex (kind = 8), dimension(1,EdgesTotal)::A,A2
   complex (kind = 8), dimension(1,EdgesTotal)::Dmat,Dmat2 
   complex (kind = 8), dimension(EdgesTotal,EdgesTotal)::Matimp_2,Matimp2_2               !same as Matimp but different prefactor for 'dec' case
-  complex (kind = 8), dimension(EdgesTotal,EdgesTotal)::DMatsub1,DMatsub2    !D submatrices for 'dec' case                                      
+  complex (kind = 8), dimension(EdgesTotal,EdgesTotal)::DMatsub1,DMatsub2    !D submatrices for 'dec' case
+  real    (kind = 8) :: rc(3),cr(3)
+  complex (kind = 8) :: Dsum,Dsum2
+  integer (kind = 4) :: q                                      
 
 !Memory allocation
   do i=1,EdgesTotal
@@ -876,6 +879,9 @@ subroutine impmet( Matimp,dMatimp,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,K
         dMatimp(i,j)=(0.0d+00,0.0d+00)
      enddo
   enddo
+  Matimp_2=(0.0d+00,0.0d+00)
+  Matimp2_2=(0.0d+00,0.0d+00)
+  DMatsub1=(0.0d+00,0.0d+00)
 !Loop over integration triangles
 
 
@@ -977,7 +983,7 @@ subroutine impmet( Matimp,dMatimp,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,K
         
         Matimp(:,n)=Matimp(:,n)+temp_EdgeLength(n,1)*(Z1(:,1)+ZF(:,1))
         Matimp_2(:,n)=Matimp_2(:,n)+temp_EdgeLength(n,1)*(Z1_2(:,1)+ZF_2(:,1))
-        Matimp2_2(:,n)=Matimp_2(:,n)+temp_EdgeLength(n,1)*(Z12_2(:,1)+ZF2_2(:,1)) 
+        Matimp2_2(:,n)=Matimp2_2(:,n)+temp_EdgeLength(n,1)*(Z12_2(:,1)+ZF2_2(:,1)) 
      
      enddo
 
@@ -998,127 +1004,36 @@ subroutine impmet( Matimp,dMatimp,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,K
           
            Matimp(:,n)=Matimp(:,n)+temp_EdgeLength(n,1)*(Z1(:,1)-ZF(:,1))
            Matimp_2(:,n)=Matimp_2(:,n)+temp_EdgeLength(n,1)*(Z1_2(:,1)-ZF_2(:,1))
-           Matimp2_2(:,n)=Matimp_2(:,n)+temp_EdgeLength(n,1)*(Z12_2(:,1)-ZF2_2(:,1)) 
+           Matimp2_2(:,n)=Matimp2_2(:,n)+temp_EdgeLength(n,1)*(Z12_2(:,1)-ZF2_2(:,1)) 
         endif
            
      enddo
 
  !***********************************************************************************************
- !Calculation of Impedance submatrix D-mn for 'dec' case
-
+ !Calculation of Impedance submatrix D-mn for 'dec' case:
+!  <f_n, K f_i> with K M = Int grad G x M, tested at the centroid of triangle p with the centroid rho of
+!  test edge n, and integrated over the 9 sub-points of each source triangle with their own rho's.
      DP=D(:,:,TrianglePlus)                     !%[3 9 EdgesTotal]
      DM=D(:,:,TriangleMinus)                    !%[3 9 EdgesTotal]
-
-     do l=1,size(Plus)
-        n=Plus(l)
-        
-         RP=spread(RHO__Plus(:,:,n),DIM=3,NCOPIES=EdgesTotal)           !%[3 9 EdgesTotal]
-
-         do i=1,EdgesTotal
-            do j=1,9
-               do k=1,3
-               if(k.eq.1) then
-               RHOcD__P(k,j,i)=RP(2,j,i)*DP(3,j,i)-RP(3,j,i)*DP(2,j,i)
-               end if
-               if(k.eq.2) then
-               RHOcD__P(k,j,i)=RP(3,j,i)*DP(1,j,i)-RP(1,j,i)*DP(3,j,i)          !plus cross product
-               endif
-               if(k.eq.3) then
-               RHOcD__P(k,j,i)=RP(1,j,i)*DP(2,j,i)-RP(2,j,i)*DP(1,j,i)
-               endif     
-               enddo
-            enddo
-         enddo
-
-         do i=1,EdgesTotal
-            do j=1,9
-               do k=1,3
-               if(k.eq.1) then
-               RHOcD__M(k,j,i)=RP(2,j,i)*DM(3,j,i)-RP(3,j,i)*DM(2,j,i)
-               end if
-               if(k.eq.2) then
-               RHOcD__M(k,j,i)=RP(3,j,i)*DM(1,j,i)-RP(1,j,i)*DM(3,j,i)          !minus cross product
-               end if
-               if(k.eq.3) then
-               RHOcD__M(k,j,i)=RP(1,j,i)*DM(2,j,i)-RP(2,j,i)*DM(1,j,i)
-               end if  
-               enddo
-            enddo
-         enddo
-
-
-
-             sumRdPpRHOcD__P(1,:,:)=sum(RHOcD__P*RHO_P,DIM=1)!*Area(n)
-             sumRdPpRHOcD__M(1,:,:)=sum(RHOcD__M*RHO_M,DIM=1)!*Area(n)
-        
- 
-             Dmat=sum(gdP*sumRdPpRHOcD__P,DIM=2)+sum(gdM*sumRdPpRHOcD__M,DIM=2)
-             Dmat2=sum(gdP2*sumRdPpRHOcD__P,DIM=2)+sum(gdM2*sumRdPpRHOcD__M,DIM=2)
-             Zd1=transpose(Factord*Dmat+Factord*Dmat2)
-
-             
-             DMatsub1(:,n)=DMatsub1(:,n)+temp_EdgeLength(n,1)*Zd1(:,1)
-
-     
+     do l=1,size(Plus)+size(Minus)
+        if (l<=size(Plus)) then
+           n=Plus(l);  rc=RHO_P(:,1,n)
+        else
+           n=Minus(l-size(Plus)); rc=RHO_M(:,1,n)
+        end if
+        do i=1,EdgesTotal
+           Dsum=(0.0d+00,0.0d+00); Dsum2=(0.0d+00,0.0d+00)
+           do q=1,9
+              cr=(/ rc(2)*DP(3,q,i)-rc(3)*DP(2,q,i), rc(3)*DP(1,q,i)-rc(1)*DP(3,q,i), rc(1)*DP(2,q,i)-rc(2)*DP(1,q,i) /)
+              Dsum =Dsum +gdP(1,q,i) *sum(cr*RHO__Plus(:,q,i))
+              Dsum2=Dsum2+gdP2(1,q,i)*sum(cr*RHO__Plus(:,q,i))
+              cr=(/ rc(2)*DM(3,q,i)-rc(3)*DM(2,q,i), rc(3)*DM(1,q,i)-rc(1)*DM(3,q,i), rc(1)*DM(2,q,i)-rc(2)*DM(1,q,i) /)
+              Dsum =Dsum +gdM(1,q,i) *sum(cr*RHO__Minus(:,q,i))
+              Dsum2=Dsum2+gdM2(1,q,i)*sum(cr*RHO__Minus(:,q,i))
+           end do
+           DMatsub1(i,n)=DMatsub1(i,n)+temp_EdgeLength(n,1)*Factord(1,i)*(Dsum+Dsum2)
+        end do
      enddo
-
-     do l=1,size(Minus)
-        
-        n=Minus(l)
-        if(n.ge.1) then
-
-
-         RP=spread(RHO__Minus(:,:,n),DIM=3,NCOPIES=EdgesTotal)         !%[3 9 EdgesTotal]
-
-         do i=1,EdgesTotal
-            do j=1,9
-               do k=1,3
-               if(k.eq.1) then
-               RHOcD__P(k,j,i)=RP(2,j,i)*DP(3,j,i)-RP(3,j,i)*DP(2,j,i)
-               end if
-               if(k.eq.2) then
-               RHOcD__P(k,j,i)=RP(3,j,i)*DP(1,j,i)-RP(1,j,i)*DP(3,j,i)          !plus cross product
-               end if
-               if(k.eq.3) then  
-               RHOcD__P(k,j,i)=RP(1,j,i)*DP(2,j,i)-RP(2,j,i)*DP(1,j,i)
-               endif     
-               enddo
-            enddo
-         enddo
-
-         do i=1,EdgesTotal
-            do j=1,9
-               do k=1,3
-               if(k.eq.1) then
-               RHOcD__M(k,j,i)=RP(2,j,i)*DM(3,j,i)-RP(3,j,i)*DM(2,j,i)
-               end if
-               if(k.eq.2) then
-               RHOcD__M(k,j,i)=RP(3,j,i)*DM(1,j,i)-RP(1,j,i)*DM(3,j,i)          !minus cross product
-               end if
-               if(k.eq.3) then
-               RHOcD__M(k,j,i)=RP(1,j,i)*DM(2,j,i)-RP(2,j,i)*DM(1,j,i)
-               end if  
-               enddo
-            enddo
-         enddo
-
-
-
-             sumRdPpRHOcD__P(1,:,:)=sum(RHOcD__P*RHO_P,DIM=1)!*Area(n)
-             sumRdPpRHOcD__M(1,:,:)=sum(RHOcD__M*RHO_M,DIM=1)!*Area(n)
-
-
-             Dmat=sum(gdP*sumRdPpRHOcD__P,DIM=2)+sum(gdM*sumRdPpRHOcD__M,DIM=2)
-             Dmat2=sum(gdP2*sumRdPpRHOcD__P,DIM=2)+sum(gdM2*sumRdPpRHOcD__M,DIM=2)
-             Zd1=transpose(Factord*Dmat+Factord*Dmat2)
-
-                
-             DMatsub1(:,n)=DMatsub1(:,n)+temp_EdgeLength(n,1)*Zd1(:,1)
-                
-        endif
-           
-     enddo
-
      DMatsub2=-1.0d+00*DMatsub1
 
    
@@ -1161,185 +1076,65 @@ subroutine impmet( Matimp,dMatimp,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,K
 end subroutine impmet
 
 
-!subroutine computes scattered nearfield in a window of area (N*lamda/10)^2
-!where N is the number of points sampled along one of the axes, so that approximately N^2 points are sampled in total
-!Refer to "Surface integral formulation for 3D simulations of plasmonic and high permittivity nanostructures eq.35
-subroutine nearfield( nField,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,Center_,TrianglePlus,TriangleMinus,&
-     & RHO_P,RHO_M,RHO__Plus,RHO__Minus,Vd,t,element_order,f,epsilon_,mu_,c_,omega,k,pi,N_pts)   
+!Computes the scattered electric field on an N_pts x N_pts grid in the xz-plane
+!(|x|,|z| <= halfwidth) from the RWG surface current coefficients, using the same
+!9-point barycentric quadrature as the impedance matrix. Points with r < rmin are skipped.
+!  E = -j omega mu Int(J G) + 1/(j omega eps) Int(div'J grad G) - Int(grad G x M)
+!Writes x, z, Re/Im of Ex, Ey, Ez to the file fname.
+subroutine nearfield(fname,EdgesTotal,TrianglesTotal,EdgeLength,Area,Center_,TrianglePlus,TriangleMinus,&
+     & RHO__Plus,RHO__Minus,Icoef,Mcoef,useM,omega,k,epsilon_,mu_,rmin,halfwidth,N_pts)
   implicit none
-
-
-!*******************************************************************************
-!Inputs
-  integer ( kind = 4 ) N_pts 
-  integer ( kind = 4 ) EdgesTotal                                  
-  integer ( kind = 4 ) TrianglesTotal   
-  integer ( kind = 4 ), dimension (EdgesTotal) :: TrianglePlus
-  integer ( kind = 4 ), dimension (EdgesTotal) :: TriangleMinus 
-  integer ( kind = 4 ) element_order
-  integer ( kind = 4 ), dimension (element_order, TrianglesTotal) :: t
-  integer ( kind = 4) i,j,p,n
-  
-  real    ( kind = 8 ),dimension(EdgesTotal):: Edgelength
-  real    (kind = 8), dimension(TrianglesTotal)::Area
-  real    ( kind = 8 ),dimension (3,9,TrianglesTotal)::Center_  
-  
-  real     ( kind = 8 ), dimension(3,9,EdgesTotal):: RHO_P
-  real     ( kind = 8 ), dimension(3,9,EdgesTotal):: RHO_M  
-  
-  real    ( kind = 8 ),dimension(3,9,EdgesTotal):: RHO__Plus
-  real    ( kind = 8 ),dimension (3,9,EdgesTotal)::RHO__Minus
-
-  real    ( kind = 8 )f,epsilon_,mu_,c_,omega,k,pi
-  
-  complex  ( kind = 8) Kc
-  complex  ( kind = 8 ), dimension(2*EdgesTotal)::Vd
-
-!Local
-  integer ( kind = 4 ) ij_upper,ij_lower
-  
-  real ( kind = 8 ),allocatable, dimension(:,:)::fieldpt_xyz 
-  real ( kind = 8 ),allocatable, dimension(:,:)::singularpts_xyz
-  real ( kind = 8 ),allocatable, dimension(:,:)::allowedpts_xyz
-
-  real ( kind = 8 ),dimension(3,9,TrianglesTotal)::D
-  real ( kind = 8 ),dimension(3,9,EdgesTotal)::D_P,D_M 
-  real ( kind = 8 ),dimension(1,9,TrianglesTotal)::R 
-
-  real ( kind = 8 ),dimension(3,9,TrianglesTotal)::g
-  real ( kind = 8 ),dimension(3,9,EdgesTotal)::g_P,g_M
-  real ( kind = 8 ),dimension(3,9,TrianglesTotal)::grad_g
-  real ( kind = 8 ),dimension(3,9,EdgesTotal)::grad_g_P,grad_g_M  
-  real ( kind = 8 ),dimension(3,9,EdgesTotal)::RHOcD__P,RHOcD__M
-
-  real ( kind = 8 ),dimension(3,1,EdgesTotal)::Efield_1P,Efield_1M
-  real ( kind = 8 ),dimension(3,1,EdgesTotal)::Efield_2P,Efield_2M
-  real ( kind = 8 ),dimension(3,1,EdgesTotal)::Efield_3P,Efield_3M
-  real ( kind = 8 ) lamda
-
-  complex ( kind = 8 ),parameter::im1=(0.0d+00,1.0d+00)
-  complex ( kind = 8 ),dimension(3,1,EdgesTotal)::nField_int
-
-!Output
-  complex ( kind = 8 ), dimension(3,1,N_pts**2):: nField 
-
-!*********************************************************************************
-
-  !ij_upper=CEILING(5.0d+00*((N_pts-1.0d+00)/N_pts)*(N_pts/10.0d+00+1.0d+00))
-  !ij_lower=FLOOR(5.0d+00*((N_pts-1.0d+00)/N_pts)*(N_pts/10.0d+00-1.0d+00))
-
-allocate(fieldpt_xyz(3,N_pts**2))
-allocate(allowedpts_xyz(3,N_pts**2))
-
-
-lamda=c_/f
-!loops fill field point array with sampling plane which is here arbitrarily chosen to be the xz-plane
-
- p=1
-   do i=0,N_pts-1
-      do j=0,N_pts-1
-         fieldpt_xyz(1,p) = -(N_pts/2.0d+00)*(lamda/10.0d+00)+ 2.0d+00*i*(N_pts/(N_pts-1))*(1/2.0d+00)*(lamda/10.0d+00)
-         fieldpt_xyz(2,p) = 0.0d+00
-         fieldpt_xyz(3,p) = (N_pts/2.0d+00)*(lamda/10.0d+00)- 2.0d+00*j*(N_pts/(N_pts-1))*(1/2.0d+00)*(lamda/10.0d+00)
-
-         !eliminates points inside or on surface of sphere of radius lamda/2 (adapt for arbitrary geometry)
-         if(sqrt((fieldpt_xyz(1,p))**2+(fieldpt_xyz(2,p))**2+(fieldpt_xyz(3,p))**2).gt.(lamda/2.0d+00)) then 
-         allowedpts_xyz(1,p)=fieldpt_xyz(1,p)
-         allowedpts_xyz(2,p)=fieldpt_xyz(2,p)
-         allowedpts_xyz(3,p)=fieldpt_xyz(3,p)
-         else 
-         allowedpts_xyz(1,p)=0.0d+00
-         allowedpts_xyz(2,p)=0.0d+00
-         allowedpts_xyz(3,p)=0.0d+00         
-         end if
-
-         p=p+1
-      end do
-   end do
-
-
-
- !scattered E-field integration loop
- do p=1,N_pts**2
-
- if((allowedpts_xyz(1,p)==0.0d+00).and.(allowedpts_xyz(2,p)==0.0d+00).and.(allowedpts_xyz(3,p)==0.0d+00)) then
-    nField(:,1,p)=0.0d+00
- else 
-    D=spread(spread(allowedpts_xyz(:,p),DIM=2,NCOPIES=9),DIM=3,NCOPIES=TrianglesTotal)-Center_
-    D_P=D(:,:,TrianglePlus)
-    D_M=D(:,:,TriangleMinus)
-    R(1,:,:)=sqrt(sum(D**2,DIM=1))
-
-    g=spread(exp(-im1*k*R(1,:,:))/(4*pi*R(1,:,:)),DIM=1,NCOPIES=3)
-    g_P=g(:,:,TrianglePlus)
-    g_M=g(:,:,TriangleMinus)
-
-    grad_g=spread((1+im1*k*R(1,:,:))*exp(-im1*k*R(1,:,:))/(4*pi*R(1,:,:)**3),DIM=1,NCOPIES=3)
-    grad_g_P=grad_g(:,:,TrianglePlus)
-    grad_g_M=grad_g(:,:,TriangleMinus)
-    
-
-    Efield_1P(3,:,:)=-1.0d+00/(9.0d+00*k**2)*sum(grad_g_P*D_P,DIM=2)
-    Efield_1M(3,:,:)=1.0d+00/(9.0d+00*k**2)*sum(grad_g_M*D_M,DIM=2)
-    Efield_2P(3,:,:)=1.0d+00/18.0d+00*sum(g_P*RHO__Plus,DIM=2)
-    Efield_2M(3,:,:)=1.0d+00/18.0d+00*sum(g_M*RHO__Minus,DIM=2)
-
-
-    
-!*****************************************************************************************************************
-         do i=1,EdgesTotal
-            do j=1,9
-               do n=1,3
-               if(n.eq.1) then
-               RHOcD__P(n,j,i)=RHO__Plus(2,j,i)*D_P(3,j,i)-RHO__Plus(3,j,i)*D_P(2,j,i)
-               end if
-               if(n.eq.2) then
-               RHOcD__P(n,j,i)=RHO__Plus(3,j,i)*D_P(1,j,i)-RHO__Plus(1,j,i)*D_P(3,j,i)          !plus cross product
-               end if
-               if(n.eq.3) then  
-               RHOcD__P(n,j,i)=RHO__Plus(1,j,i)*D_P(2,j,i)-RHO__Plus(2,j,i)*D_P(1,j,i)
-               endif     
-               enddo
-            enddo
-         enddo
-
-         do i=1,EdgesTotal
-            do j=1,9
-               do n=1,3
-               if(n.eq.1) then
-               RHOcD__M(n,j,i)=RHO__Minus(2,j,i)*D_M(3,j,i)-RHO__Minus(3,j,i)*D_M(2,j,i)
-               end if
-               if(n.eq.2) then
-               RHOcD__M(n,j,i)=RHO__Minus(3,j,i)*D_M(1,j,i)-RHO__Minus(1,j,i)*D_M(3,j,i)         !minus cross product
-               end if
-               if(n.eq.3) then
-               RHOcD__M(n,j,i)=RHO__Minus(1,j,i)*D_M(2,j,i)-RHO__Minus(2,j,i)*D_M(1,j,i)
-               end if  
-               enddo
-            enddo
-         enddo
-
-!*****************************************************************************************************************
-
-    Efield_3P(3,:,:)=1.0d+00/18.0d+00*sum(grad_g_P*RHOcD__P,DIM=2)
-    Efield_3M(3,:,:)=1.0d+00/18.0d+00*sum(grad_g_M*RHOcD__M,DIM=2)
-
-      do i=1,EdgesTotal
-         nField_int(:,1,i)=-1.0d+00*Vd(i)*Edgelength(i)*omega*mu_*(Efield_1P(:,1,i)+Efield_1M(:,1,i)&
-      & +Efield_2P(:,1,i)+Efield_2M(:,1,i))+Vd(i+EdgesTotal)*Edgelength(i)*(Efield_3P(:,1,i)+Efield_3M(:,1,i))
-         
-      end do    
-          
-    
-    nField(:,:,p)=sum(nField_int,DIM=3)  
-
- end if   
- end do  
-
-
-deallocate(fieldpt_xyz)
-deallocate(allowedpts_xyz)
-
+  character(len=*), intent(in) :: fname
+  integer ( kind = 4 ), intent(in) :: EdgesTotal,TrianglesTotal,N_pts
+  integer ( kind = 4 ), intent(in) :: TrianglePlus(EdgesTotal),TriangleMinus(EdgesTotal)
+  real    ( kind = 8 ), intent(in) :: EdgeLength(EdgesTotal),Area(TrianglesTotal),Center_(3,9,TrianglesTotal)
+  real    ( kind = 8 ), intent(in) :: RHO__Plus(3,9,EdgesTotal),RHO__Minus(3,9,EdgesTotal)
+  complex ( kind = 8 ), intent(in) :: Icoef(EdgesTotal),Mcoef(EdgesTotal)
+  logical, intent(in) :: useM
+  real    ( kind = 8 ), intent(in) :: omega,k,epsilon_,mu_,rmin,halfwidth
+  complex ( kind = 8 ), parameter :: jj=(0.0d+00,1.0d+00)
+  real    ( kind = 8 ) :: pi,r(3),Rv(3),Rm,rho(3),sgn
+  complex ( kind = 8 ) :: E(3),G,dG(3),eA(3),eF(3),eM(3)
+  integer ( kind = 4 ) :: i,j,n,q,s,tri
+  pi=4.0d+00*atan(1.0d+00)
+  open(31,file=fname,status='replace')
+  write(31,'(a)') '# x  z  Re(Ex) Im(Ex) Re(Ey) Im(Ey) Re(Ez) Im(Ez)   (scattered field; zeros inside r<rmin)'
+  do i=0,N_pts-1
+     do j=0,N_pts-1
+        r=(/ -halfwidth+2.0d+00*halfwidth*i/(N_pts-1), 0.0d+00, -halfwidth+2.0d+00*halfwidth*j/(N_pts-1) /)
+        E=(0.0d+00,0.0d+00)
+        if (sqrt(sum(r**2)) >= rmin) then
+           do n=1,EdgesTotal
+              eA=0; eF=0; eM=0
+              do s=1,2
+                 if (s==1) then
+                    tri=TrianglePlus(n); sgn=1.0d+00
+                 else
+                    tri=TriangleMinus(n); sgn=-1.0d+00
+                 end if
+                 do q=1,9
+                    if (s==1) then
+                       rho=RHO__Plus(:,q,n)
+                    else
+                       rho=RHO__Minus(:,q,n)
+                    end if
+                    Rv=r-Center_(:,q,tri)
+                    Rm=sqrt(sum(Rv**2))
+                    G=exp(-jj*k*Rm)/(4.0d+00*pi*Rm)
+                    dG=-(1.0d+00+jj*k*Rm)*exp(-jj*k*Rm)/(4.0d+00*pi*Rm**3)*Rv
+                    eA=eA+EdgeLength(n)/18.0d+00*rho*G
+                    eF=eF+sgn*EdgeLength(n)/9.0d+00*dG
+                    eM=eM+EdgeLength(n)/18.0d+00*(/ dG(2)*rho(3)-dG(3)*rho(2), dG(3)*rho(1)-dG(1)*rho(3), dG(1)*rho(2)-dG(2)*rho(1) /)
+                 end do
+              end do
+              E=E+Icoef(n)*(-jj*omega*mu_*eA+eF/(jj*omega*epsilon_))
+              if (useM) E=E-Mcoef(n)*eM
+           end do
+        end if
+        write(31,'(8es16.7)') r(1),r(3),real(E(1)),aimag(E(1)),real(E(2)),aimag(E(2)),real(E(3)),aimag(E(3))
+     end do
+  end do
+  close(31)
 end subroutine nearfield
 
 
@@ -1417,7 +1212,7 @@ subroutine farfield(fField,EdgesTotal,TrianglesTotal,EdgeLength,Area,Kc,Center_,
    end do
 
 
-   fField(1) = Etheta*cos(theta)*cos(phi)-Ephi*sin(phi)https://ch1prd0610.outlook.com/owa/?hm=1&wa=wsignin1.0
+   fField(1) = Etheta*cos(theta)*cos(phi)-Ephi*sin(phi)
    fField(2) = Etheta*cos(theta)*sin(phi)+Ephi*cos(phi)
    fField(3) = -1.0d+00*Etheta*sin(theta)
 
